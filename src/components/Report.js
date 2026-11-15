@@ -68,7 +68,11 @@ const Report = ({ userTokenData }) => {
   const [showReportPaymentModal, setShowReportPaymentModal] = useState(false);
   const [selectedChart, setSelectedChart] = useState('bar'); // Default to bar chart
   const [searchQuery, setSearchQuery] = useState('');
-  const [visibleCount, setVisibleCount] = useState(REPORT_BATCH_SIZE);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const [hasMoreReports, setHasMoreReports] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [reportError, setReportError] = useState(null);
   const [chartData, setChartData] = useState([]);
 
@@ -78,7 +82,9 @@ const Report = ({ userTokenData }) => {
   const loadingIntervalRef = useRef(null);
   const loadMoreRef = useRef(null);
   const loadingMoreRef = useRef(false);
-  const requestControllerRef = useRef(null);
+  const summaryControllerRef = useRef(null);
+  const transactionsControllerRef = useRef(null);
+  const isInitialSearchMountRef = useRef(true);
 
 
   function formatRupiah(value) {
@@ -93,17 +99,31 @@ const Report = ({ userTokenData }) => {
   }
 
   useEffect(() => {
-    const triggerSearch = () => {
-      if (startDate && endDate) {
-        handleSearch();
-      }
-    };
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
-    triggerSearch();
+  useEffect(() => {
+    if (startDate && endDate) {
+      handleSearch();
+    }
   }, [startDate, endDate, isSuccess, isPending, isShift]); // Trigger search on changes
 
+  useEffect(() => {
+    if (isInitialSearchMountRef.current) {
+      isInitialSearchMountRef.current = false;
+      return;
+    }
+    if (startDate && endDate) {
+      fetchTransactions({ targetPage: 1, search: debouncedSearch, append: false, showOverlay: false });
+    }
+  }, [debouncedSearch]);
+
   useEffect(() => () => {
-    requestControllerRef.current?.abort();
+    summaryControllerRef.current?.abort();
+    transactionsControllerRef.current?.abort();
     clearInterval(loadingIntervalRef.current);
   }, []);
 
@@ -131,41 +151,22 @@ const Report = ({ userTokenData }) => {
     setShowModal(false);
   };
 
-  const filteredReports = reports.filter((report) => {
-    if (!searchQuery) return true;
-
-    const query = searchQuery.toLowerCase();
-    return (
-      (report.status && report.status.toLowerCase().includes(query)) ||
-      (report.receipt_number && report.receipt_number.toLowerCase().includes(query)) ||
-      (report.customer_name && report.customer_name.toLowerCase().includes(query)) ||
-      (report.customer_seat && report.customer_seat.toString().toLowerCase().includes(query)) ||
-      (report.payment_type && report.payment_type.toLowerCase().includes(query)) ||
-      (report.invoice_number && report.invoice_number.toLowerCase().includes(query)) ||
-      (formatRupiah(report.total) && formatRupiah(report.total).toLowerCase().includes(query)) ||
-      (formatRupiah(report.customer_cash) && formatRupiah(report.customer_cash).toLowerCase().includes(query)) ||
-      (formatRupiah(report.customer_change) && formatRupiah(report.customer_change).toLowerCase().includes(query))
-    );
-  });
-  const visibleReports = filteredReports.slice(0, visibleCount);
-  const hasMoreReports = visibleCount < filteredReports.length;
-
-  useEffect(() => {
-    setVisibleCount(REPORT_BATCH_SIZE);
-  }, [searchQuery, reports]);
-
   useEffect(() => {
     const target = loadMoreRef.current;
     if (!target || !hasMoreReports) return undefined;
     const observer = new IntersectionObserver((entries) => {
-      if (!entries[0].isIntersecting || loadingMoreRef.current) return;
+      if (!entries[0].isIntersecting || loadingMoreRef.current || loading) return;
       loadingMoreRef.current = true;
-      setVisibleCount((count) => Math.min(count + REPORT_BATCH_SIZE, filteredReports.length));
-      window.requestAnimationFrame(() => { loadingMoreRef.current = false; });
+      fetchTransactions({
+        targetPage: page + 1,
+        search: debouncedSearch,
+        append: true,
+        showOverlay: false,
+      });
     }, { rootMargin: "240px 0px" });
     observer.observe(target);
     return () => observer.disconnect();
-  }, [hasMoreReports, filteredReports.length]);
+  }, [hasMoreReports, page, debouncedSearch, loading, startDate, endDate, isPending]);
 
   const openReportPaymentModal = async () => {
     try {
@@ -219,56 +220,108 @@ const Report = ({ userTokenData }) => {
     setIsRangeOpen(false);
   };
 
-  const handleSearch = async () => {
+  const fetchSummary = async () => {
     if (!startDate || !endDate) return;
-    requestControllerRef.current?.abort();
+    summaryControllerRef.current?.abort();
     const controller = new AbortController();
-    requestControllerRef.current = controller;
-    setLoading(true);
-    setReportError(null);
-    setVisibleCount(REPORT_BATCH_SIZE);
-    setLoadingProgress(0);
-    setLoadingInterval();
-
-    const outlet_id = userTokenData.outlet_id;
-    const start_date = startDate;
-    const end_date = endDate;
-
-    const is_success = isSuccess;
-    const is_pending = isPending;
+    summaryControllerRef.current = controller;
 
     try {
-      const response = await axios.get(`${apiBaseUrl}/report`, {
+      const response = await axios.get(`${apiBaseUrl}/report/summary`, {
         params: {
-          outlet_id,
-          start_date,
-          end_date,
-          is_success,
-          is_pending,
+          outlet_id: userTokenData.outlet_id,
+          start_date: startDate,
+          end_date: endDate,
+          is_success: isSuccess,
+          is_pending: isPending,
         },
         signal: controller.signal,
       });
 
-      setReports(response.data.data);
       setChartData(generateChartData(response.data.chart));
-      setShifts(response.data.list_shift);
-
-      // Enable cashier report if there are reports
-      setIsCashierReportEnabled(response.data.data && response.data.data.length > 0);
+      setShifts(response.data.list_shift || []);
+      setIsCashierReportEnabled((response.data.summary?.total_transactions || 0) > 0);
     } catch (error) {
       if (error.code !== "ERR_CANCELED") {
-        console.error("Gagal mengambil data laporan:", error);
+        console.error("Gagal mengambil ringkasan laporan:", error);
+      }
+    }
+  };
+
+  const fetchTransactions = async ({
+    targetPage = 1,
+    search = debouncedSearch,
+    append = false,
+    showOverlay = true,
+  } = {}) => {
+    if (!startDate || !endDate) return;
+    transactionsControllerRef.current?.abort();
+    const controller = new AbortController();
+    transactionsControllerRef.current = controller;
+
+    if (append) {
+      setLoadingMore(true);
+    } else if (showOverlay) {
+      setLoading(true);
+      setLoadingProgress(0);
+      setLoadingInterval();
+    }
+    setReportError(null);
+
+    try {
+      const response = await axios.get(`${apiBaseUrl}/report/transactions`, {
+        params: {
+          outlet_id: userTokenData.outlet_id,
+          start_date: startDate,
+          end_date: endDate,
+          is_success: isSuccess,
+          is_pending: isPending,
+          page: targetPage,
+          limit: REPORT_BATCH_SIZE,
+          ...(search ? { search } : {}),
+        },
+        signal: controller.signal,
+      });
+
+      const incoming = Array.isArray(response.data.data) ? response.data.data : [];
+      const pagination = response.data.pagination || {};
+
+      setReports((prev) => {
+        if (!append) return incoming;
+        const existingIds = new Set(prev.map((item) => item.id));
+        const uniqueIncoming = incoming.filter((item) => !existingIds.has(item.id));
+        return [...prev, ...uniqueIncoming];
+      });
+      setPage(pagination.page || targetPage);
+      setTotalItems(Number(pagination.total_items) || 0);
+      setHasMoreReports(Boolean(pagination.has_more));
+    } catch (error) {
+      if (error.code !== "ERR_CANCELED") {
+        console.error("Gagal mengambil data transaksi laporan:", error);
         setReportError("Laporan gagal dimuat. Periksa koneksi lalu coba lagi.");
       }
     } finally {
-      if (requestControllerRef.current === controller) {
+      if (transactionsControllerRef.current === controller) {
+        setLoadingMore(false);
+        loadingMoreRef.current = false;
         clearInterval(loadingIntervalRef.current);
         setLoading(false);
         setLoadingProgress(0);
       }
     }
   };
+
+  const handleSearch = async () => {
+    if (!startDate || !endDate) return;
+    loadingMoreRef.current = false;
+    setPage(1);
+    await Promise.all([
+      fetchSummary(),
+      fetchTransactions({ targetPage: 1, search: debouncedSearch, append: false, showOverlay: true }),
+    ]);
+  };
   const setLoadingInterval = () => {
+    clearInterval(loadingIntervalRef.current);
     loadingIntervalRef.current = setInterval(() => {
       setLoadingProgress((prev) => Math.min(prev + 10, 100)); // Increment loading progress
     }, 200); // Increment every 200ms
@@ -514,7 +567,7 @@ const Report = ({ userTokenData }) => {
                   </button>
                 )}
                 <small className="text-muted">
-                  Menampilkan {visibleReports.length} dari {filteredReports.length} transaksi
+                  Menampilkan {reports.length} dari {totalItems} transaksi
                 </small>
               </div>
 
@@ -524,7 +577,7 @@ const Report = ({ userTokenData }) => {
                   <p>{reportError}</p>
                   <button type="button" className="btn btn-outline-primary" onClick={handleSearch}>Coba lagi</button>
                 </div>
-              ) : filteredReports.length > 0 ? (
+              ) : reports.length > 0 ? (
                 <>
                   {/* Desktop Table View */}
                   <div className="desktop-view">
@@ -545,7 +598,7 @@ const Report = ({ userTokenData }) => {
                         </tr>
                       </thead>
                       <tbody>
-                        {visibleReports.map((report, index) => (
+                        {reports.map((report, index) => (
                           <tr key={report.id} onClick={() => openModal(report.id)} style={{ cursor: 'pointer' }}>
                             <td>{index + 1}</td>
                             <td className={`report-status-${report.status?.toLowerCase()}`}>
@@ -569,7 +622,7 @@ const Report = ({ userTokenData }) => {
                   {/* Mobile Card View */}
                   <div className="mobile-view">
                     <div className="reports-card-container">
-                      {visibleReports.map((report, index) => (
+                      {reports.map((report, index) => (
                         <div
                           key={report.id}
                           className="report-card-item"
