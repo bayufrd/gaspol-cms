@@ -2,9 +2,22 @@ import React, { useRef, useState, useEffect } from "react";
 import axios from "axios";
 import { useReactToPrint } from "react-to-print";
 import { ReportDetailModal } from "./ReportDetailModal";
+import { mapShiftsForDisplay, formatSelectedShiftDisplay } from "../utils/shiftDisplay";
 import Swal from "../utils/alerts";
 import * as XLSX from 'xlsx';
 import styles from "./ReportPaymentModal.module.css";
+
+const toDateTimeLocalValue = (value) => {
+  if (!value || typeof value !== "string") return "";
+  const normalized = value.trim().replace(" ", "T");
+  return normalized.length >= 16 ? normalized.slice(0, 16) : normalized;
+};
+
+const toApiDateTimeValue = (value) => {
+  if (!value || typeof value !== "string") return "";
+  const normalized = value.trim().replace("T", " ");
+  return normalized.length === 16 ? `${normalized}:00` : normalized;
+};
 
 export const ReportPaymentModal = ({
   show,
@@ -13,6 +26,8 @@ export const ReportPaymentModal = ({
   startDate,
   endDate,
   shiftNumber,
+  shifts = [],
+  onChangeShift,
   selectedShift,
   darkMode = false,
 }) => {
@@ -40,6 +55,11 @@ export const ReportPaymentModal = ({
   const [showDetailIncome, setShowDetailIncome] = useState(false);
   const [showRefunds, setShowRefunds] = useState(false);
   const [showDownloadModal, setShowDownloadModal] = useState(false);
+  const [activeShift, setActiveShift] = useState(shiftNumber ?? 0);
+  const [draftStartDateTime, setDraftStartDateTime] = useState("");
+  const [draftEndDateTime, setDraftEndDateTime] = useState("");
+  const [appliedStartDateTime, setAppliedStartDateTime] = useState("");
+  const [appliedEndDateTime, setAppliedEndDateTime] = useState("");
   const [downloadSections, setDownloadSections] = useState({
     shift: true,
     expenditure: true,
@@ -85,6 +105,14 @@ export const ReportPaymentModal = ({
   }
 
   useEffect(() => {
+    if (show) {
+      setActiveShift(shiftNumber ?? 0);
+      setAppliedStartDateTime("");
+      setAppliedEndDateTime("");
+    }
+  }, [show, shiftNumber, startDate, endDate]);
+
+  useEffect(() => {
     if (!show || !startDate || !endDate) return;
 
     // Jika sedang fetching, hentikan
@@ -107,13 +135,19 @@ export const ReportPaymentModal = ({
 
     const fetchData = async () => {
       try {
+        const params = {
+          outlet_id: userTokenData.outlet_id,
+          start_date: startDate,
+          end_date: endDate,
+          is_shift: activeShift ?? 0,
+        };
+        if (appliedStartDateTime && appliedEndDateTime) {
+          params.start_datetime = toApiDateTimeValue(appliedStartDateTime);
+          params.end_datetime = toApiDateTimeValue(appliedEndDateTime);
+        }
+
         const response = await axios.get(`${apiBaseUrl}/payment-report`, {
-          params: {
-            outlet_id: userTokenData.outlet_id,
-            start_date: startDate,
-            end_date: endDate,
-            is_shift: shiftNumber,
-          },
+          params,
         });
 
         const paymentReportData = response.data.data;
@@ -124,6 +158,12 @@ export const ReportPaymentModal = ({
           setExpenditures(paymentReportData.expenditures);
           setStartDateShift(paymentReportData.start_date);
           setEndDateShift(paymentReportData.end_date);
+          setDraftStartDateTime(
+            toDateTimeLocalValue(paymentReportData.start_date_raw) || `${startDate}T00:00`
+          );
+          setDraftEndDateTime(
+            toDateTimeLocalValue(paymentReportData.end_date_raw) || `${endDate}T23:59`
+          );
         }
 
         setProgress(100);
@@ -136,7 +176,9 @@ export const ReportPaymentModal = ({
           });
         }
         console.error("Error fetching payment report:", error);
-        onClose();
+        if (!appliedStartDateTime && activeShift === (shiftNumber ?? 0)) {
+          onClose();
+        }
       } finally {
         clearInterval(interval);
         setLoading(false);
@@ -145,7 +187,7 @@ export const ReportPaymentModal = ({
     };
 
     fetchData();
-  }, [show, startDate, endDate, shiftNumber]);
+  }, [show, startDate, endDate, activeShift, appliedStartDateTime, appliedEndDateTime]);
 
 
   const filePdfName =
@@ -265,64 +307,78 @@ export const ReportPaymentModal = ({
   //   onClose,
   // ]);
 
-  const handleExportPDF = () => {
-    if (!paymentReport) return;
-    
+  const buildExportParams = () => {
     const params = new URLSearchParams({
       outlet_id: userTokenData.outlet_id,
       start_date: startDate,
       end_date: endDate,
-      is_shift: shiftNumber || 0,
+      is_shift: activeShift || 0,
       sections: JSON.stringify(downloadSections),
     });
-    
-    window.open(`${apiBaseUrl}/report/download-pdf?${params.toString()}`, '_blank');
+    if (appliedStartDateTime && appliedEndDateTime) {
+      params.set("start_datetime", toApiDateTimeValue(appliedStartDateTime));
+      params.set("end_datetime", toApiDateTimeValue(appliedEndDateTime));
+    }
+    return params;
+  };
+
+  const handleExportPDF = () => {
+    if (!paymentReport) return;
+    window.open(`${apiBaseUrl}/report/download-pdf?${buildExportParams().toString()}`, '_blank');
   };
 
   const handleExportDOCX = () => {
     if (!paymentReport) return;
-    
-    const params = new URLSearchParams({
-      outlet_id: userTokenData.outlet_id,
-      start_date: startDate,
-      end_date: endDate,
-      is_shift: shiftNumber || 0,
-      sections: JSON.stringify(downloadSections),
-    });
-    
-    window.open(`${apiBaseUrl}/report/download-docx?${params.toString()}`, '_blank');
+    window.open(`${apiBaseUrl}/report/download-docx?${buildExportParams().toString()}`, '_blank');
   };
 
   const handleExportExcel = () => {
     if (!paymentReport) return;
-    
-    const params = new URLSearchParams({
-      outlet_id: userTokenData.outlet_id,
-      start_date: startDate,
-      end_date: endDate,
-      is_shift: shiftNumber || 0,
-      sections: JSON.stringify(downloadSections),
-    });
-    
-    window.open(`${apiBaseUrl}/report/download-excel?${params.toString()}`, '_blank');
+    window.open(`${apiBaseUrl}/report/download-excel?${buildExportParams().toString()}`, '_blank');
   };
 
   const handlePrintThermal = () => {
     if (!paymentReport) return;
-    
-    const params = new URLSearchParams({
-      outlet_id: userTokenData.outlet_id,
-      start_date: startDate,
-      end_date: endDate,
-      is_shift: shiftNumber || 0,
-      sections: JSON.stringify(downloadSections),
-    });
-    
-    const thermalWindow = window.open(`${apiBaseUrl}/report/print-thermal?${params.toString()}`, 'thermal', 'width=400,height=600');
+    const thermalWindow = window.open(`${apiBaseUrl}/report/print-thermal?${buildExportParams().toString()}`, 'thermal', 'width=400,height=600');
     setTimeout(() => {
       thermalWindow.print();
     }, 1000);
   };
+
+  const handleSelectShiftTab = (nextShift) => {
+    setActiveShift(nextShift);
+    setAppliedStartDateTime("");
+    setAppliedEndDateTime("");
+    if (typeof onChangeShift === "function") {
+      onChangeShift(nextShift);
+    }
+  };
+
+  const handleApplyCustomTime = () => {
+    if (!draftStartDateTime || !draftEndDateTime) return;
+    if (draftStartDateTime > draftEndDateTime) {
+      Swal.fire({
+        icon: "warning",
+        title: "Rentang jam tidak valid",
+        text: "Jam mulai harus lebih kecil atau sama dengan jam selesai.",
+      });
+      return;
+    }
+    setAppliedStartDateTime(draftStartDateTime);
+    setAppliedEndDateTime(draftEndDateTime);
+  };
+
+  const handleResetCustomTime = () => {
+    setAppliedStartDateTime("");
+    setAppliedEndDateTime("");
+  };
+
+  const mappedShifts = mapShiftsForDisplay(shifts);
+  const displayShiftText = formatSelectedShiftDisplay(activeShift, shifts) || selectedShift || "-";
+  const isShiftNotFormed =
+    paymentReport?.has_shift_data === false ||
+    !shiftDetails?.casher_name ||
+    shiftDetails.casher_name === "-";
 
   const formatSummaryRange = startDateShift && endDateShift
     ? `${startDateShift} - ${endDateShift}`
@@ -330,7 +386,7 @@ export const ReportPaymentModal = ({
 
   const summaryTransactionCount = paymentReport?.transactions?.length || 0;
   const summaryTotalAmount = paymentReport?.shift_details?.total_amount || 0;
-  const summaryShift = selectedShift || "-";
+  const summaryShift = displayShiftText;
 
   const handleDiscountType = (
     withOutDiscountCheck,
@@ -460,17 +516,79 @@ export const ReportPaymentModal = ({
                   <div className="modal-body scrollable-content">
                     <div ref={componentRef}>
                       <br></br>
-                      <h4 style={{ textAlign: "center", marginBottom: "3vh" }}>
+                      <h4 style={{ textAlign: "center", marginBottom: "2vh" }}>
                         Laporan Kasir
                       </h4>
-                      <h5 style={{ textAlign: "center", marginBottom: "3vh" }}>
-                        Shift : {selectedShift}
+                      <div className="d-flex flex-wrap justify-content-center gap-2 mb-3">
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${Number(activeShift) === 0 ? "btn-primary" : "btn-outline-primary"}`}
+                          onClick={() => handleSelectShiftTab(0)}
+                        >
+                          Semua Shift
+                        </button>
+                        {mappedShifts.map((shift) => (
+                          <button
+                            key={shift.rawValue}
+                            type="button"
+                            className={`btn btn-sm ${String(activeShift) === String(shift.rawValue) ? "btn-primary" : "btn-outline-primary"}`}
+                            onClick={() => handleSelectShiftTab(shift.rawValue)}
+                          >
+                            {shift.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="d-flex flex-wrap justify-content-center align-items-end gap-2 mb-3 p-2 rounded border">
+                        <div>
+                          <label htmlFor="modalStartDateTime" className="form-label mb-1 small fw-semibold">Jam Mulai</label>
+                          <input
+                            id="modalStartDateTime"
+                            type="datetime-local"
+                            className="form-control form-control-sm"
+                            value={draftStartDateTime}
+                            onChange={(e) => setDraftStartDateTime(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="modalEndDateTime" className="form-label mb-1 small fw-semibold">Jam Selesai</label>
+                          <input
+                            id="modalEndDateTime"
+                            type="datetime-local"
+                            className="form-control form-control-sm"
+                            value={draftEndDateTime}
+                            onChange={(e) => setDraftEndDateTime(e.target.value)}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={handleApplyCustomTime}
+                        >
+                          Terapkan Jam
+                        </button>
+                        {(appliedStartDateTime || appliedEndDateTime) && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-secondary"
+                            onClick={handleResetCustomTime}
+                          >
+                            Reset Jam
+                          </button>
+                        )}
+                      </div>
+                      <h5 style={{ textAlign: "center", marginBottom: "1.5vh" }}>
+                        Shift : {displayShiftText}
                       </h5>
-                      <h5 style={{ textAlign: "center", marginBottom: "3vh" }}>
+                      <h5 style={{ textAlign: "center", marginBottom: "2vh" }}>
                         {startDateShift === endDateShift
                           ? `"${startDateShift}"`
                           : `"${startDateShift}" -- s/d -- "${endDateShift}"`}
                       </h5>
+                      {isShiftNotFormed && (
+                        <div className="alert alert-warning text-center py-2 mb-3" role="alert">
+                          <strong>Info Shift:</strong> Shift belum terbentuk atau kasir belum melakukan cetak laporan (End Shift) di aplikasi POS untuk rentang ini (sehingga nama kasir / data kas shift bernilai <code>-</code>). Data di bawah tetap dihitung dari transaksi pada rentang jam yang dipilih.
+                        </div>
+                      )}
                       <hr></hr>
                       {shiftDetails && (
                         <>

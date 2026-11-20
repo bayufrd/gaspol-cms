@@ -7,6 +7,7 @@ import "dayjs/locale/id";
 import { useTheme } from "../contexts/ThemeContext";
 import { ReportDetailModal } from "./ReportDetailModal";
 import { ReportPaymentModal } from "./ReportPaymentModal";
+import { mapShiftsForDisplay, formatSelectedShiftDisplay } from "../utils/shiftDisplay";
 import Swal from "../utils/alerts";
 import {
   ResponsiveContainer,
@@ -395,9 +396,9 @@ const Report = ({ userTokenData }) => {
                     onChange={setIsShift}
                     options={[
                       { value: 0, label: "Semua shift" },
-                      ...shifts.map((shift) => ({
-                        value: shift.shift_number,
-                        label: `Shift ${shift.shift_number}`,
+                      ...mapShiftsForDisplay(shifts).map((shift) => ({
+                        value: shift.rawValue,
+                        label: shift.label,
                       })),
                     ]}
                   />
@@ -721,7 +722,9 @@ const Report = ({ userTokenData }) => {
         startDate={startDate}
         endDate={endDate}
         shiftNumber={isShift}
-        selectedShift={selectedShift}
+        shifts={shifts}
+        onChangeShift={setIsShift}
+        selectedShift={formatSelectedShiftDisplay(isShift, shifts)}
       />
     </div>
   );
