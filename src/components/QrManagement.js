@@ -14,39 +14,21 @@ const QrManagement = ({ userTokenData }) => {
   const [qrSlug, setQrSlug] = useState("");
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [savingTable, setSavingTable] = useState(false);
   const [tableInput, setTableInput] = useState("");
   const [tables, setTables] = useState([]);
-
-  const tableStorageKey = `gaspol_qr_tables_${outletId}`;
-
-  useEffect(() => {
-    if (!outletId) {
-      setTables([]);
-      return;
-    }
-    try {
-      const saved = JSON.parse(localStorage.getItem(tableStorageKey) || "[]");
-      setTables(Array.isArray(saved) ? saved : []);
-    } catch {
-      setTables([]);
-    }
-  }, [outletId, tableStorageKey]);
-
-  const persistTables = (nextTables) => {
-    setTables(nextTables);
-    if (outletId) {
-      localStorage.setItem(tableStorageKey, JSON.stringify(nextTables));
-    }
-  };
 
   const fetchQrState = useCallback(async () => {
     if (!outletId) return;
     setLoading(true);
     try {
-      const [outletRes, ordersRes] = await Promise.all([
+      const [outletRes, ordersRes, tablesRes] = await Promise.all([
         axios.get(`${apiBaseUrl}/outlet/${outletId}`),
         axios.get(`${apiBaseUrl}/qr-orders`, {
           params: { outlet_id: outletId, status: "PENDING" },
+        }),
+        axios.get(`${apiBaseUrl}/outlet-tables`, {
+          params: { outlet_id: outletId },
         }),
       ]);
       const outletData = outletRes.data?.data || {};
@@ -54,6 +36,7 @@ const QrManagement = ({ userTokenData }) => {
       setQrSlug(ordersRes.data?.qr_slug || outletData.qr_slug || "");
       setQrEnabled(Boolean(ordersRes.data?.enabled ?? outletData.is_qr_order_enabled));
       setOrders(ordersRes.data?.data || []);
+      setTables(tablesRes.data?.data || []);
     } catch (err) {
       message.error(err.response?.data?.message || "Gagal memuat data Table & QR");
     } finally {
@@ -65,19 +48,33 @@ const QrManagement = ({ userTokenData }) => {
     fetchQrState();
   }, [fetchQrState]);
 
-  const handleAddTable = () => {
+  const handleAddTable = async () => {
     const clean = tableInput.replace(/\D/g, "").trim();
-    if (!clean) return;
-    if (tables.includes(clean)) {
-      message.warning(`Meja ${clean} sudah ada`);
-      return;
+    if (!clean || !outletId) return;
+    setSavingTable(true);
+    try {
+      await axios.post(`${apiBaseUrl}/outlet-tables`, {
+        outlet_id: outletId,
+        table_number: clean,
+      });
+      setTableInput("");
+      message.success(`Meja ${clean} ditambahkan`);
+      await fetchQrState();
+    } catch (err) {
+      message.error(err.response?.data?.message || "Gagal menambah meja");
+    } finally {
+      setSavingTable(false);
     }
-    persistTables([...tables, clean].sort((a, b) => Number(a) - Number(b)));
-    setTableInput("");
   };
 
-  const handleRemoveTable = (num) => {
-    persistTables(tables.filter((t) => t !== num));
+  const handleRemoveTable = async (table) => {
+    try {
+      await axios.delete(`${apiBaseUrl}/outlet-tables/${table.id}`);
+      message.success(`Meja ${table.table_number} dihapus`);
+      await fetchQrState();
+    } catch (err) {
+      message.error(err.response?.data?.message || "Gagal menghapus meja");
+    }
   };
 
   const buildTableUrl = (tableNo) => {
@@ -184,7 +181,7 @@ const QrManagement = ({ userTokenData }) => {
             placeholder="Nomor meja (angka)"
             onPressEnter={handleAddTable}
           />
-          <Button type="primary" onClick={handleAddTable}>
+          <Button type="primary" onClick={handleAddTable} loading={savingTable}>
             Tambah Meja
           </Button>
         </Space>
@@ -201,16 +198,22 @@ const QrManagement = ({ userTokenData }) => {
               gap: 16,
             }}
           >
-            {tables.map((tableNo) => {
+            {tables.map((table) => {
+              const tableNo = table.table_number;
               const url = qrSlug ? buildTableUrl(tableNo) : "";
               return (
                 <Card
-                  key={tableNo}
+                  key={table.id}
                   id={`qr-card-${tableNo}`}
                   size="small"
                   title={`Meja ${tableNo}`}
                   extra={
-                    <Button type="link" danger size="small" onClick={() => handleRemoveTable(tableNo)}>
+                    <Button
+                      type="link"
+                      danger
+                      size="small"
+                      onClick={() => handleRemoveTable(table)}
+                    >
                       Hapus
                     </Button>
                   }
