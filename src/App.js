@@ -32,6 +32,7 @@ import WhatsappPage from "./components/WhatsappPage";
 import Tax from "./components/Tax";
 import TaxFullscreen from "./components/TaxFullscreen";
 import RevenueGenerator from "./components/RevenueGenerator";
+import QrManagement from "./components/QrManagement";
 
 function AntdNotificationBridge() {
   const { notification } = AntdApp.useApp();
@@ -211,6 +212,11 @@ function App() {
                 {/* Whatsapp */}
                 {hasMenuAccess(11) && (
                   <Route path="/whatsapp" element={<WhatsappPage userTokenData={userTokenData} />} />
+                )}
+
+                {/* Table & QR Management */}
+                {hasMenuAccess(14) && (
+                  <Route path="/qr-management" element={<QrManagement userTokenData={userTokenData} />} />
                 )}
 
                 {/* Revenue Generator - Only for outlet 0 and 4 */}

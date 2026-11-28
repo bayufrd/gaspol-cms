@@ -32,6 +32,7 @@ const Sidebar = ({ onToggleSidebar, isOpen, userTokenData }) => {
         { accessCode: 3, icon: "bi-tags-fill", label: "Discounts", path: "/discount" },
         { accessCode: 9, icon: "bi-people-fill", label: "Membership", path: "/member" },
         { accessCode: 12, icon: "bi-cash-stack", label: "Tax", path: "/tax" },
+        { accessCode: 14, icon: "bi-qr-code", label: "Table & QR", path: "/qr-management" },
       ]
     },
     {

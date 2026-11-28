@@ -37,9 +37,39 @@ export const UserModal = ({
     payment_type: false,
     member: false,
     whatsapp: false,
+    qr_management: false,
   });
 
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+  const [outletQrEnabled, setOutletQrEnabled] = useState(false);
+
+  useEffect(() => {
+    if (!show || !user.outlet_id) {
+      setOutletQrEnabled(false);
+      return;
+    }
+    const matched = (outlets || []).find(
+      (o) => Number(o.id) === Number(user.outlet_id)
+    );
+    if (matched && matched.is_qr_order_enabled !== undefined) {
+      setOutletQrEnabled(Boolean(Number(matched.is_qr_order_enabled)));
+      return;
+    }
+    let cancelled = false;
+    axios
+      .get(`${apiBaseUrl}/qr-orders`, {
+        params: { outlet_id: user.outlet_id, status: "PENDING" },
+      })
+      .then((res) => {
+        if (!cancelled) setOutletQrEnabled(Boolean(res.data?.enabled));
+      })
+      .catch(() => {
+        if (!cancelled) setOutletQrEnabled(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [show, user.outlet_id, outlets, apiBaseUrl]);
 
   useEffect(() => {
     if (show && selectedUserId) {
@@ -61,6 +91,7 @@ export const UserModal = ({
             payment_type: menuAccessArray.includes("8"),
             member: menuAccessArray.includes("9"),
             whatsapp: menuAccessArray.includes("11"),
+            qr_management: menuAccessArray.includes("14"),
           });
         } catch (error) {
           console.error("Error fetching user:", error);
@@ -79,6 +110,7 @@ export const UserModal = ({
         payment_type: false,
         member: false,
         whatsapp: false,
+        qr_management: false,
       });
     }
   }, [show, selectedUserId, apiBaseUrl, initialUserState]);
@@ -118,6 +150,7 @@ export const UserModal = ({
     if (menuAccess.payment_type) selectedMenuAccess.push("8");
     if (menuAccess.member) selectedMenuAccess.push("9");
     if (menuAccess.whatsapp) selectedMenuAccess.push("11");
+    if (menuAccess.qr_management && outletQrEnabled) selectedMenuAccess.push("14");
     user.menu_access = selectedMenuAccess.join(",");
 
     try {
@@ -402,6 +435,20 @@ export const UserModal = ({
                         <i className="bi bi-graph-up"></i> Ingredients Report
                       </label>
                     </div>
+                    {outletQrEnabled && (
+                      <div className="form-check user-form-check">
+                        <input
+                          type="checkbox"
+                          className="form-check-input"
+                          id="qrManagementCheckbox"
+                          checked={menuAccess.qr_management}
+                          onChange={() => handleCheckboxChange("qr_management")}
+                        />
+                        <label className="form-check-label" htmlFor="qrManagementCheckbox">
+                          <i className="bi bi-qr-code"></i> Table &amp; QR
+                        </label>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

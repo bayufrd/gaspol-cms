@@ -19,7 +19,8 @@ export const OutletModal = ({
       address: "",
       pin: "",
       footer: "",
-      is_kitchen_bar_merged: 1, 
+      is_kitchen_bar_merged: 1,
+      is_qr_order_enabled: 0,
       phone_number: "",
     }),
     []
@@ -37,7 +38,18 @@ export const OutletModal = ({
             `${apiBaseUrl}/outlet/${selectedOutletId}`
           );
           const outletData = response.data.data;
-          setOutlet(outletData);
+          let qrEnabled = Number(Boolean(outletData.is_qr_order_enabled));
+          if (outletData.is_qr_order_enabled === undefined) {
+            try {
+              const qrRes = await axios.get(`${apiBaseUrl}/qr-orders`, {
+                params: { outlet_id: selectedOutletId, status: "PENDING" },
+              });
+              qrEnabled = qrRes.data?.enabled ? 1 : 0;
+            } catch {
+              qrEnabled = 0;
+            }
+          }
+          setOutlet({ ...outletData, is_qr_order_enabled: qrEnabled });
         } catch (error) {
           console.error("Error fetching outlet:", error);
         }
@@ -71,6 +83,10 @@ export const OutletModal = ({
     try {
       if (selectedOutletId) {
         await axios.patch(`${apiBaseUrl}/outlet/${selectedOutletId}`, outlet);
+        await axios.patch(
+          `${apiBaseUrl}/qr-orders/outlet/${selectedOutletId}/toggle`,
+          { enabled: Boolean(Number(outlet.is_qr_order_enabled)) }
+        );
         Swal.fire({
           icon: "success",
           title: "Success!",
@@ -257,6 +273,24 @@ export const OutletModal = ({
                     </select>
                   </div>
                 </div>
+
+                {selectedOutletId && (
+                  <div className="form-section">
+                    <label className="form-label">QR Self-Order (Menu Pelanggan)</label>
+                    <div className="form-group">
+                      <select
+                        className="form-select outlet-select"
+                        value={Number(outlet.is_qr_order_enabled || 0)}
+                        onChange={(e) =>
+                          handleInputChange("is_qr_order_enabled", Number(e.target.value))
+                        }
+                      >
+                        <option value={1}>Aktif (ON)</option>
+                        <option value={0}>Nonaktif (OFF)</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
 
                 <div className="form-section">
                   <label className="form-label">Footer (Opsional)</label>
