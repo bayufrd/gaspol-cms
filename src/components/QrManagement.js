@@ -204,12 +204,7 @@ const QrManagement = ({ userTokenData }) => {
         key: "table_number",
         render: (num) => {
           const lbl = tableLabelMap[String(num)];
-          return (
-            <Space size={4} wrap>
-              <span>Meja {num}</span>
-              {lbl && <Tag color="cyan">{lbl}</Tag>}
-            </Space>
-          );
+          return `Meja ${num}${lbl ? ` (${lbl})` : ""}`;
         },
       },
       {
@@ -322,12 +317,7 @@ const QrManagement = ({ userTokenData }) => {
                   key={table.id}
                   id={`qr-card-${tableNo}`}
                   size="small"
-                  title={
-                    <Space size={6} wrap>
-                      <span>Meja {tableNo}</span>
-                      {table.label ? <Tag color="cyan">{table.label}</Tag> : null}
-                    </Space>
-                  }
+                  title={`Meja ${tableNo}${table.label ? ` (${table.label})` : ""}`}
                   extra={
                     <Button
                       type="link"

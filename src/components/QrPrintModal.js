@@ -90,8 +90,6 @@ function buildCardHtml({
       ? `<div class="qr-logo-wrap"><img class="qr-logo" src="${safeLogo}" alt="Logo" onerror="this.parentElement.style.display='none'" /></div>`
       : "";
 
-  const labelHtml = safeLabel ? `<div class="qr-table-label">${safeLabel}</div>` : "";
-
   const tutorialHtml = showTutorial
     ? `<div class="qr-tutorial">
         ${steps
@@ -114,8 +112,7 @@ function buildCardHtml({
         <div class="qr-badge">SCAN TO ORDER</div>
       </div>
       <div class="qr-table-wrap">
-        <div class="qr-table-title">MEJA ${safeTable}</div>
-        ${labelHtml}
+        <div class="qr-table-title">MEJA ${safeTable}${safeLabel ? ` <span class="qr-table-label">(${safeLabel})</span>` : ""}</div>
       </div>
       <div class="qr-frame">
         ${dataUrl ? `<img src="${dataUrl}" alt="QR Meja ${safeTable}" style="width:${qrSizeMm}mm;height:${qrSizeMm}mm;" />` : `<div class="qr-missing">QR</div>`}
@@ -157,8 +154,8 @@ function buildPrintCss(pageWidthMm, pageHeightMm, isA4Grid) {
     .qr-outlet { font-size: calc(3.2mm * var(--s)); font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; line-height: 1.2; }
     .qr-badge { font-size: calc(2.2mm * var(--s)); font-weight: 700; letter-spacing: 0.08em; padding: calc(0.7mm * var(--s)) calc(2.2mm * var(--s)); border-radius: 99px; }
     .qr-table-wrap { display: flex; flex-direction: column; align-items: center; margin: calc(0.8mm * var(--s)) 0; }
-    .qr-table-title { font-size: calc(5.2mm * var(--s)); font-weight: 800; letter-spacing: 0.04em; line-height: 1.1; }
-    .qr-table-label { font-size: calc(2.4mm * var(--s)); font-weight: 600; opacity: 0.75; margin-top: calc(0.4mm * var(--s)); }
+    .qr-table-title { font-size: calc(4.8mm * var(--s)); font-weight: 800; letter-spacing: 0.03em; line-height: 1.15; }
+    .qr-table-label { font-size: calc(3.1mm * var(--s)); font-weight: 600; opacity: 0.8; }
     .qr-frame { padding: calc(1.8mm * var(--s)); border-radius: calc(2mm * var(--s)); background: #fff; display: inline-flex; align-items: center; justify-content: center; }
     .qr-frame img { display: block; object-fit: contain; }
     .qr-tutorial {
