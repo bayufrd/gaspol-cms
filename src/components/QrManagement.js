@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { Alert, Button, Card, Input, QRCode, Space, Table, Tag, Typography, message } from "antd";
+import { Alert, Button, Card, Input, Modal, QRCode, Space, Table, Tag, Typography, message } from "antd";
 import QrPrintModal from "./QrPrintModal";
 
 const { Title, Text } = Typography;
@@ -18,6 +18,9 @@ const QrManagement = ({ userTokenData }) => {
   const [savingTable, setSavingTable] = useState(false);
   const [tableInput, setTableInput] = useState("");
   const [tables, setTables] = useState([]);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [modalTableNumber, setModalTableNumber] = useState("");
+  const [modalTableLabel, setModalTableLabel] = useState("");
   const [printModalOpen, setPrintModalOpen] = useState(false);
   const [printItems, setPrintItems] = useState([]);
 
@@ -51,22 +54,52 @@ const QrManagement = ({ userTokenData }) => {
     fetchQrState();
   }, [fetchQrState]);
 
-  const handleAddTable = async () => {
-    const clean = tableInput.replace(/\D/g, "").trim();
-    if (!clean || !outletId) return;
+  const submitAddTable = async (rawNumber, label = "") => {
+    const clean = String(rawNumber || "").replace(/\D/g, "").trim();
+    if (!outletId) {
+      message.error("Outlet tidak ditemukan pada akun ini.");
+      return false;
+    }
+    if (!clean) {
+      message.warning("Masukkan nomor meja (angka).");
+      return false;
+    }
     setSavingTable(true);
     try {
       await axios.post(`${apiBaseUrl}/outlet-tables`, {
         outlet_id: outletId,
         table_number: clean,
+        label: label.trim() || null,
       });
-      setTableInput("");
       message.success(`Meja ${clean} ditambahkan`);
       await fetchQrState();
+      return true;
     } catch (err) {
       message.error(err.response?.data?.message || "Gagal menambah meja");
+      return false;
     } finally {
       setSavingTable(false);
+    }
+  };
+
+  const handleAddTable = async () => {
+    const clean = tableInput.replace(/\D/g, "").trim();
+    if (!clean) {
+      setModalTableNumber("");
+      setModalTableLabel("");
+      setAddModalOpen(true);
+      return;
+    }
+    const ok = await submitAddTable(clean);
+    if (ok) setTableInput("");
+  };
+
+  const handleModalAddSubmit = async () => {
+    const ok = await submitAddTable(modalTableNumber, modalTableLabel);
+    if (ok) {
+      setAddModalOpen(false);
+      setModalTableNumber("");
+      setModalTableLabel("");
     }
   };
 
@@ -155,7 +188,7 @@ const QrManagement = ({ userTokenData }) => {
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message="QR Self-Order belum aktif untuk outlet ini"
+          title="QR Self-Order belum aktif untuk outlet ini"
           description="Aktifkan QR Self-Order melalui menu Outlet -> Edit Outlet agar slug QR dibuat dan pelanggan bisa memesan."
         />
       )}
@@ -277,6 +310,42 @@ const QrManagement = ({ userTokenData }) => {
           pagination={{ pageSize: 5 }}
         />
       </Card>
+
+      <Modal
+        open={addModalOpen}
+        title="Tambah Meja Baru"
+        onCancel={() => setAddModalOpen(false)}
+        onOk={handleModalAddSubmit}
+        okText="Simpan"
+        cancelText="Batal"
+        confirmLoading={savingTable}
+      >
+        <Space direction="vertical" size="middle" style={{ width: "100%", marginTop: 8 }}>
+          <div>
+            <Text strong style={{ display: "block", marginBottom: 4 }}>
+              Nomor Meja
+            </Text>
+            <Input
+              value={modalTableNumber}
+              onChange={(e) => setModalTableNumber(e.target.value.replace(/\D/g, ""))}
+              placeholder="Contoh: 1, 2, 10"
+              onPressEnter={handleModalAddSubmit}
+              autoFocus
+            />
+          </div>
+          <div>
+            <Text strong style={{ display: "block", marginBottom: 4 }}>
+              Label / Area (Opsional)
+            </Text>
+            <Input
+              value={modalTableLabel}
+              onChange={(e) => setModalTableLabel(e.target.value)}
+              placeholder="Contoh: Indoor, Outdoor, Lantai 2"
+              onPressEnter={handleModalAddSubmit}
+            />
+          </div>
+        </Space>
+      </Modal>
 
       <QrPrintModal
         open={printModalOpen}
