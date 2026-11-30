@@ -213,43 +213,6 @@ const QrManagement = ({ userTokenData }) => {
         },
       },
       {
-        title: "Pelanggan",
-        dataIndex: "customer_name",
-        key: "customer_name",
-        render: (name, record) => (
-          <div>
-            <div>{name || "-"}</div>
-            {record.customer_phone && (
-              <Text type="secondary" style={{ fontSize: 11 }}>
-                {record.customer_phone}
-              </Text>
-            )}
-          </div>
-        ),
-      },
-      {
-        title: "Pesanan",
-        dataIndex: "items",
-        key: "items",
-        render: (items = []) => {
-          const totalQty = items.reduce((acc, it) => acc + Number(it.qty || 1), 0);
-          const first = items[0]?.name;
-          return (
-            <div>
-              <Text strong>{totalQty} item</Text>
-              {first && (
-                <div>
-                  <Text type="secondary" style={{ fontSize: 11 }}>
-                    {first}
-                    {items.length > 1 ? ` +${items.length - 1} lainnya` : ""}
-                  </Text>
-                </div>
-              )}
-            </div>
-          );
-        },
-      },
-      {
         title: "Total",
         dataIndex: "total",
         key: "total",
