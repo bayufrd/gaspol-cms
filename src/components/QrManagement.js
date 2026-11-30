@@ -20,6 +20,9 @@ const QrManagement = ({ userTokenData }) => {
   const [savingTable, setSavingTable] = useState(false);
   const [tableInput, setTableInput] = useState("");
   const [tables, setTables] = useState([]);
+  const [menus, setMenus] = useState([]);
+  const [heroMenuIds, setHeroMenuIds] = useState([]);
+  const [savingHero, setSavingHero] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [modalTableNumber, setModalTableNumber] = useState("");
   const [modalTableLabel, setModalTableLabel] = useState("");
@@ -30,12 +33,15 @@ const QrManagement = ({ userTokenData }) => {
     if (!outletId) return;
     setLoading(true);
     try {
-      const [outletRes, ordersRes, tablesRes] = await Promise.all([
+      const [outletRes, ordersRes, tablesRes, menusRes] = await Promise.all([
         axios.get(`${apiBaseUrl}/outlet/${outletId}`),
         axios.get(`${apiBaseUrl}/qr-orders`, {
           params: { outlet_id: outletId, status: orderStatusFilter },
         }),
         axios.get(`${apiBaseUrl}/outlet-tables`, {
+          params: { outlet_id: outletId },
+        }),
+        axios.get(`${apiBaseUrl}/v2/menu`, {
           params: { outlet_id: outletId },
         }),
       ]);
@@ -45,6 +51,12 @@ const QrManagement = ({ userTokenData }) => {
       setQrEnabled(Boolean(ordersRes.data?.enabled ?? outletData.is_qr_order_enabled));
       setOrders(ordersRes.data?.data || []);
       setTables(tablesRes.data?.data || []);
+      setMenus(menusRes.data?.data || []);
+      setHeroMenuIds(
+        Array.isArray(ordersRes.data?.hero_menu_ids)
+          ? ordersRes.data.hero_menu_ids.map((id) => Number(id))
+          : []
+      );
     } catch (err) {
       message.error(err.response?.data?.message || "Gagal memuat data Table & QR");
     } finally {
@@ -119,6 +131,41 @@ const QrManagement = ({ userTokenData }) => {
     const base = custBaseUrl.replace(/\/+$/, "");
     return `${base}/menu/${qrSlug}?table=${encodeURIComponent(tableNo)}`;
   };
+
+  const handleSaveHeroMenus = async () => {
+    if (!outletId) return;
+    setSavingHero(true);
+    try {
+      await axios.patch(`${apiBaseUrl}/qr-orders/outlet/${outletId}/hero-menus`, {
+        menu_ids: heroMenuIds,
+      });
+      message.success(
+        heroMenuIds.length > 0
+          ? `Menu Hero (${heroMenuIds.length} item) berhasil disimpan`
+          : "Menu Hero direset ke otomatis"
+      );
+    } catch (err) {
+      message.error(err.response?.data?.message || "Gagal menyimpan Menu Hero");
+    } finally {
+      setSavingHero(false);
+    }
+  };
+
+  const moveHeroMenu = (index, direction) => {
+    const target = index + direction;
+    if (target < 0 || target >= heroMenuIds.length) return;
+    const next = [...heroMenuIds];
+    [next[index], next[target]] = [next[target], next[index]];
+    setHeroMenuIds(next);
+  };
+
+  const menuById = useMemo(() => {
+    const map = {};
+    menus.forEach((m) => {
+      map[Number(m.id)] = m;
+    });
+    return map;
+  }, [menus]);
 
   const handleCopyLink = async (tableNo) => {
     if (!qrSlug) {
@@ -268,6 +315,81 @@ const QrManagement = ({ userTokenData }) => {
           <Button onClick={fetchQrState} loading={loading}>
             Refresh
           </Button>
+        </Space>
+      </Card>
+
+      <Card
+        title={`Menu Hero Customer (${heroMenuIds.length}/10)`}
+        extra={
+          <Space>
+            {heroMenuIds.length > 0 && (
+              <Button size="small" onClick={() => setHeroMenuIds([])}>
+                Reset Otomatis
+              </Button>
+            )}
+            <Button type="primary" size="small" loading={savingHero} onClick={handleSaveHeroMenus}>
+              Simpan Menu Hero
+            </Button>
+          </Space>
+        }
+        style={{ marginBottom: 16 }}
+      >
+        <Space orientation="vertical" size="small" style={{ width: "100%" }}>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            Pilih dan atur urutan menu yang tampil di bagian atas (Hero: Rekomendasi &amp; Lagi Rame) pada halaman customer. Kosongkan untuk otomatis menampilkan 3 menu bergambar.
+          </Text>
+          <Select
+            mode="multiple"
+            showSearch
+            allowClear
+            style={{ width: "100%" }}
+            placeholder="Cari dan pilih menu hero..."
+            value={heroMenuIds}
+            onChange={(vals) => setHeroMenuIds((vals || []).slice(0, 10))}
+            optionFilterProp="label"
+            options={menus.map((m) => ({
+              value: Number(m.id),
+              label: `${m.name} — Rp ${Number(m.price || 0).toLocaleString("id-ID")}${m.menu_type ? ` (${m.menu_type})` : ""}`,
+            }))}
+          />
+          {heroMenuIds.length > 0 && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
+              {heroMenuIds.map((id, idx) => {
+                const m = menuById[Number(id)];
+                return (
+                  <Tag
+                    key={id}
+                    color="blue"
+                    style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 8px" }}
+                  >
+                    <span>
+                      #{idx + 1} {m ? m.name : `Menu #${id}`}
+                    </span>
+                    {idx > 0 && (
+                      <Button
+                        type="text"
+                        size="small"
+                        style={{ padding: "0 2px", height: "auto" }}
+                        onClick={() => moveHeroMenu(idx, -1)}
+                      >
+                        ←
+                      </Button>
+                    )}
+                    {idx < heroMenuIds.length - 1 && (
+                      <Button
+                        type="text"
+                        size="small"
+                        style={{ padding: "0 2px", height: "auto" }}
+                        onClick={() => moveHeroMenu(idx, 1)}
+                      >
+                        →
+                      </Button>
+                    )}
+                  </Tag>
+                );
+              })}
+            </div>
+          )}
         </Space>
       </Card>
 
