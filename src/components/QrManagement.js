@@ -521,7 +521,7 @@ const QrManagement = ({ userTokenData }) => {
         cancelText="Batal"
         confirmLoading={savingTable}
       >
-        <Space direction="vertical" size="middle" style={{ width: "100%", marginTop: 8 }}>
+        <Space orientation="vertical" size="middle" style={{ width: "100%", marginTop: 8 }}>
           <div>
             <Text strong style={{ display: "block", marginBottom: 4 }}>
               Nomor Meja

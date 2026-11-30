@@ -360,7 +360,7 @@ const QrPrintModal = ({ open, onClose, items, outletName }) => {
       ]}
     >
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, alignItems: "start" }}>
-        <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+        <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
           <div>
             <Text strong style={{ display: "block", marginBottom: 6 }}>
               1. Pilih Template
@@ -370,7 +370,7 @@ const QrPrintModal = ({ open, onClose, items, outletName }) => {
               onChange={(e) => setTemplateId(e.target.value)}
               style={{ width: "100%" }}
             >
-              <Space direction="vertical" style={{ width: "100%" }}>
+              <Space orientation="vertical" style={{ width: "100%" }}>
                 {TEMPLATES.map((tpl) => (
                   <Radio key={tpl.id} value={tpl.id}>
                     <Text strong>{tpl.name}</Text>{" "}
@@ -400,14 +400,14 @@ const QrPrintModal = ({ open, onClose, items, outletName }) => {
                   max={300}
                   value={customWidthMm}
                   onChange={setCustomWidthMm}
-                  addonAfter="mm (L)"
+                  suffix="mm (L)"
                 />
                 <InputNumber
                   min={50}
                   max={400}
                   value={customHeightMm}
                   onChange={setCustomHeightMm}
-                  addonAfter="mm (T)"
+                  suffix="mm (T)"
                 />
               </Space>
             )}
@@ -443,10 +443,10 @@ const QrPrintModal = ({ open, onClose, items, outletName }) => {
               <Text strong>Tampilkan Tutorial di Bawah QR</Text>
             </Checkbox>
             {showTutorial && (
-              <Space direction="vertical" size="small" style={{ width: "100%", marginTop: 8 }}>
-                <Input size="small" addonBefore="1" value={step1} onChange={(e) => setStep1(e.target.value)} />
-                <Input size="small" addonBefore="2" value={step2} onChange={(e) => setStep2(e.target.value)} />
-                <Input size="small" addonBefore="3" value={step3} onChange={(e) => setStep3(e.target.value)} />
+              <Space orientation="vertical" size="small" style={{ width: "100%", marginTop: 8 }}>
+                <Input size="small" prefix={<Text type="secondary">1.</Text>} value={step1} onChange={(e) => setStep1(e.target.value)} />
+                <Input size="small" prefix={<Text type="secondary">2.</Text>} value={step2} onChange={(e) => setStep2(e.target.value)} />
+                <Input size="small" prefix={<Text type="secondary">3.</Text>} value={step3} onChange={(e) => setStep3(e.target.value)} />
               </Space>
             )}
           </div>

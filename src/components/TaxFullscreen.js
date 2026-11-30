@@ -90,7 +90,7 @@ const TaxFullscreen = ({ userTokenData, preview = false }) => {
     useEffect(() => {
         let isMounted = true;
         const testUrls = async () => {
-            const urls = ['https://dastrevas.com', 'https://dastrevas.space'];
+            const urls = ['https://dastrevas.com'];
             for (const url of urls) {
                 // Try to load favicon.ico as a ping
                 try {
