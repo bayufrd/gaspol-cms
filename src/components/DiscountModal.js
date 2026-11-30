@@ -22,6 +22,7 @@ export const DiscountModal = ({
     const initialDiscountState = useMemo(
       () => ({
         code: "",
+        discount_code: "",
         is_percent: 1,
         is_discount_cart: 1,
         value: "",
@@ -224,33 +225,41 @@ export const DiscountModal = ({
 
     const finalDiscount = {
       ...discount,
+      discount_code: discount.discount_code ? discount.discount_code.trim().toUpperCase() : "",
       max_discount: discount.is_percent === "1" && !discount.is_unlimited_max_discount
         ? discount.max_discount
         : null
     };
 
     try {
-      const saveMethod = discountId
-        ? axios.patch(`${apiBaseUrl}/discount/${discountId}`, finalDiscount)
-        : axios.post(`${apiBaseUrl}/discount/`, finalDiscount);
+      const response = discountId
+        ? await axios.patch(`${apiBaseUrl}/discount/${discountId}`, finalDiscount)
+        : await axios.post(`${apiBaseUrl}/discount/`, finalDiscount);
 
-      await saveMethod;
+      const generatedCode = response?.data?.data?.discount_code || finalDiscount.discount_code;
 
       Swal.fire({
         icon: "success",
         title: "Berhasil!",
         text: discountId
-          ? `Diskon ${discount.code} diperbarui`
-          : `Diskon ${discount.code} ditambahkan`
+          ? `Diskon ${discount.code} diperbarui (Kode: ${generatedCode || '-'})`
+          : `Diskon ${discount.code} ditambahkan (Kode: ${generatedCode || '-'})`
       });
 
-      onSave(finalDiscount);
+      onSave({ ...finalDiscount, discount_code: generatedCode });
       onClose();
     } catch (error) {
+      const apiMsg = error?.response?.data?.message;
+      if (error?.response?.status === 409) {
+        setFormErrors((prev) => ({
+          ...prev,
+          discount_code: apiMsg || "Kode voucher sudah digunakan",
+        }));
+      }
       Swal.fire({
         icon: "error",
         title: "Gagal",
-        text: "Terdapat data yang tidak valid"
+        text: apiMsg || "Terdapat data yang tidak valid"
       });
     }
   };
@@ -294,15 +303,27 @@ export const DiscountModal = ({
         <form onSubmit={handleSave} className="modal-form">
           <div className="form-grid">
             <div className="form-group">
-              <label>Kode Diskon</label>
+              <label>Nama Diskon</label>
               <input
                 type="text"
                 value={discount.code}
                 onChange={(e) => handleInputChange('code', e.target.value)}
                 className={`form-control ${formErrors.code ? 'is-invalid' : ''}`}
-                placeholder="Masukkan kode diskon"
+                placeholder="Masukkan nama diskon (mis. Karyawan)"
               />
               {formErrors.code && <div className="error-text">{formErrors.code}</div>}
+            </div>
+
+            <div className="form-group">
+              <label>Kode Voucher Customer {discountId ? "(Opsional / Auto-regenerate jika nama diubah)" : "(Opsional)"}</label>
+              <input
+                type="text"
+                value={discount.discount_code || ""}
+                onChange={(e) => handleInputChange('discount_code', e.target.value.toUpperCase())}
+                className={`form-control ${formErrors.discount_code ? 'is-invalid' : ''}`}
+                placeholder="Kosongkan untuk auto-generate (mis. KARY-4S12)"
+              />
+              {formErrors.discount_code && <div className="error-text">{formErrors.discount_code}</div>}
             </div>
 
             <div className="form-group">

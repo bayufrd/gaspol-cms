@@ -21,6 +21,7 @@ const Discount = ({ userTokenData }) => {
   useEffect(() => {
     const results = discounts.filter((discount) =>
       discount.code?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      discount.discount_code?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       discount.start_date?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       discount.end_date?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       discount.value?.toString().includes(searchTerm) ||
@@ -97,7 +98,25 @@ const Discount = ({ userTokenData }) => {
           onClick={() => openModal(discount.id)}
         >
           <div className="discount-card-header">
-            <h6 className="discount-code">{discount.code || '-'}</h6>
+            <div className="discount-header-titles">
+              <h6 className="discount-code">{discount.code || '-'}</h6>
+              {discount.discount_code && (
+                <div className="discount-voucher-row">
+                  <span className="discount-voucher-badge">{discount.discount_code}</span>
+                  <button
+                    type="button"
+                    className="discount-copy-btn"
+                    title="Salin kode voucher"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigator.clipboard?.writeText(discount.discount_code);
+                    }}
+                  >
+                    <i className="bi bi-clipboard"></i>
+                  </button>
+                </div>
+              )}
+            </div>
             <span className={`discount-type-badge ${discount.is_discount_cart === 1 ? 'type-cart' : 'type-item'}`}>
               <i className="bi bi-cart me-1"></i>
               {discount.is_discount_cart === 1 ? "Keranjang" : "Per Item"}

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Alert, Button, Card, Input, QRCode, Space, Table, Tag, Typography, message } from "antd";
+import QrPrintModal from "./QrPrintModal";
 
 const { Title, Text } = Typography;
 
@@ -17,6 +18,8 @@ const QrManagement = ({ userTokenData }) => {
   const [savingTable, setSavingTable] = useState(false);
   const [tableInput, setTableInput] = useState("");
   const [tables, setTables] = useState([]);
+  const [printModalOpen, setPrintModalOpen] = useState(false);
+  const [printItems, setPrintItems] = useState([]);
 
   const fetchQrState = useCallback(async () => {
     if (!outletId) return;
@@ -96,22 +99,23 @@ const QrManagement = ({ userTokenData }) => {
     }
   };
 
-  const handlePrintTableQr = (tableNo) => {
-    if (!qrSlug) return;
+  const buildPrintItem = (tableNo) => {
     const url = buildTableUrl(tableNo);
-    const w = window.open("", "_blank", "width=420,height=520");
-    if (!w) return;
     const canvas = document.querySelector(`#qr-card-${tableNo} canvas`);
     const dataUrl = canvas ? canvas.toDataURL("image/png") : "";
-    w.document.write(
-      `<html><body style="font-family:sans-serif;text-align:center;padding:24px;">
-        <h2>${outletName ? `${outletName} - ` : ""}Meja ${tableNo}</h2>
-        ${dataUrl ? `<img src="${dataUrl}" style="width:240px;height:240px;" />` : ""}
-        <p style="font-size:12px;color:#555;word-break:break-all;">${url}</p>
-        <script>window.onload=function(){window.print();}</script>
-      </body></html>`
-    );
-    w.document.close();
+    return { tableNo, url, dataUrl };
+  };
+
+  const handlePrintTableQr = (tableNo) => {
+    if (!qrSlug) return;
+    setPrintItems([buildPrintItem(tableNo)]);
+    setPrintModalOpen(true);
+  };
+
+  const handlePrintAllQr = () => {
+    if (!qrSlug || tables.length === 0) return;
+    setPrintItems(tables.map((t) => buildPrintItem(t.table_number)));
+    setPrintModalOpen(true);
   };
 
   const orderColumns = useMemo(
@@ -172,7 +176,19 @@ const QrManagement = ({ userTokenData }) => {
         </Space>
       </Card>
 
-      <Card title={`Daftar Meja & QR Code (${tables.length})`} style={{ marginBottom: 16 }}>
+      <Card
+        title={`Daftar Meja & QR Code (${tables.length})`}
+        extra={
+          <Button
+            type="primary"
+            disabled={!qrSlug || tables.length === 0}
+            onClick={handlePrintAllQr}
+          >
+            Print Semua QR
+          </Button>
+        }
+        style={{ marginBottom: 16 }}
+      >
         <Space style={{ marginBottom: 16 }} wrap>
           <Input
             style={{ width: 180 }}
@@ -261,6 +277,13 @@ const QrManagement = ({ userTokenData }) => {
           pagination={{ pageSize: 5 }}
         />
       </Card>
+
+      <QrPrintModal
+        open={printModalOpen}
+        onClose={() => setPrintModalOpen(false)}
+        items={printItems}
+        outletName={outletName}
+      />
     </div>
   );
 };
