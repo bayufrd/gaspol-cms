@@ -272,22 +272,6 @@ const QrManagement = ({ userTokenData }) => {
         key: "status",
         render: (s) => <Tag color={statusColor(s)}>{s}</Tag>,
       },
-      {
-        title: "Aksi",
-        key: "action",
-        render: (_, record) => (
-          <Button
-            size="small"
-            type="link"
-            onClick={(e) => {
-              e.stopPropagation();
-              setSelectedOrder(record);
-            }}
-          >
-            Lihat Detail
-          </Button>
-        ),
-      },
     ],
     [tableLabelMap]
   );
