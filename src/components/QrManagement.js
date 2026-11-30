@@ -336,7 +336,7 @@ const QrManagement = ({ userTokenData }) => {
       >
         <Space orientation="vertical" size="small" style={{ width: "100%" }}>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            Pilih dan atur urutan menu yang tampil di bagian atas (Hero: Rekomendasi &amp; Lagi Rame) pada halaman customer. Kosongkan untuk otomatis menampilkan 3 menu bergambar.
+            Pilih dan atur urutan menu yang tampil di bagian atas (Hero: Rekomendasi &amp; Lagi Rame) pada halaman customer. Kosongkan untuk otomatis menampilkan 3 menu paling atas.
           </Text>
           <Select
             mode="multiple"
