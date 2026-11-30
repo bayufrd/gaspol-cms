@@ -69,6 +69,7 @@ function buildCardHtml({
   templateId,
   outletName,
   tableNo,
+  tableLabel,
   dataUrl,
   logoSrc,
   showLogo,
@@ -81,12 +82,15 @@ function buildCardHtml({
   const qrSizeMm = Math.round(Math.min(cardWidthMm * 0.56, cardHeightMm * 0.44) * 10) / 10;
   const safeOutlet = escapeHtml(outletName || "Gaspol Order");
   const safeTable = escapeHtml(tableNo);
+  const safeLabel = escapeHtml(tableLabel || "");
   const safeLogo = escapeHtml(logoSrc);
 
   const logoHtml =
     showLogo && safeLogo
       ? `<div class="qr-logo-wrap"><img class="qr-logo" src="${safeLogo}" alt="Logo" onerror="this.parentElement.style.display='none'" /></div>`
       : "";
+
+  const labelHtml = safeLabel ? `<div class="qr-table-label">${safeLabel}</div>` : "";
 
   const tutorialHtml = showTutorial
     ? `<div class="qr-tutorial">
@@ -109,7 +113,10 @@ function buildCardHtml({
         <div class="qr-outlet">${safeOutlet}</div>
         <div class="qr-badge">SCAN TO ORDER</div>
       </div>
-      <div class="qr-table-title">MEJA ${safeTable}</div>
+      <div class="qr-table-wrap">
+        <div class="qr-table-title">MEJA ${safeTable}</div>
+        ${labelHtml}
+      </div>
       <div class="qr-frame">
         ${dataUrl ? `<img src="${dataUrl}" alt="QR Meja ${safeTable}" style="width:${qrSizeMm}mm;height:${qrSizeMm}mm;" />` : `<div class="qr-missing">QR</div>`}
       </div>
@@ -149,7 +156,9 @@ function buildPrintCss(pageWidthMm, pageHeightMm, isA4Grid) {
     .qr-logo { max-height: calc(6.5mm * var(--s)); max-width: calc(26mm * var(--s)); object-fit: contain; display: block; }
     .qr-outlet { font-size: calc(3.2mm * var(--s)); font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; line-height: 1.2; }
     .qr-badge { font-size: calc(2.2mm * var(--s)); font-weight: 700; letter-spacing: 0.08em; padding: calc(0.7mm * var(--s)) calc(2.2mm * var(--s)); border-radius: 99px; }
-    .qr-table-title { font-size: calc(5.2mm * var(--s)); font-weight: 800; letter-spacing: 0.04em; line-height: 1.1; margin: calc(1mm * var(--s)) 0; }
+    .qr-table-wrap { display: flex; flex-direction: column; align-items: center; margin: calc(0.8mm * var(--s)) 0; }
+    .qr-table-title { font-size: calc(5.2mm * var(--s)); font-weight: 800; letter-spacing: 0.04em; line-height: 1.1; }
+    .qr-table-label { font-size: calc(2.4mm * var(--s)); font-weight: 600; opacity: 0.75; margin-top: calc(0.4mm * var(--s)); }
     .qr-frame { padding: calc(1.8mm * var(--s)); border-radius: calc(2mm * var(--s)); background: #fff; display: inline-flex; align-items: center; justify-content: center; }
     .qr-frame img { display: block; object-fit: contain; }
     .qr-tutorial {
@@ -284,6 +293,7 @@ const QrPrintModal = ({ open, onClose, items, outletName }) => {
       templateId,
       outletName,
       tableNo: previewItem.tableNo,
+      tableLabel: previewItem.label,
       dataUrl: previewItem.dataUrl,
       logoSrc: activeLogoSrc,
       showLogo,
@@ -305,6 +315,7 @@ const QrPrintModal = ({ open, onClose, items, outletName }) => {
           templateId,
           outletName,
           tableNo: item.tableNo,
+          tableLabel: item.label,
           dataUrl: item.dataUrl,
           logoSrc: activeLogoSrc,
           showLogo,

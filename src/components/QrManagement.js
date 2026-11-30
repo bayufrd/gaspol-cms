@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { Alert, Button, Card, Input, Modal, QRCode, Space, Table, Tag, Typography, message } from "antd";
+import { Alert, Button, Card, Descriptions, Divider, Input, Modal, QRCode, Select, Space, Table, Tag, Typography, message } from "antd";
 import QrPrintModal from "./QrPrintModal";
 
 const { Title, Text } = Typography;
@@ -14,6 +14,8 @@ const QrManagement = ({ userTokenData }) => {
   const [qrEnabled, setQrEnabled] = useState(false);
   const [qrSlug, setQrSlug] = useState("");
   const [orders, setOrders] = useState([]);
+  const [orderStatusFilter, setOrderStatusFilter] = useState("PENDING");
+  const [selectedOrder, setSelectedOrder] = useState(null);
   const [loading, setLoading] = useState(false);
   const [savingTable, setSavingTable] = useState(false);
   const [tableInput, setTableInput] = useState("");
@@ -31,7 +33,7 @@ const QrManagement = ({ userTokenData }) => {
       const [outletRes, ordersRes, tablesRes] = await Promise.all([
         axios.get(`${apiBaseUrl}/outlet/${outletId}`),
         axios.get(`${apiBaseUrl}/qr-orders`, {
-          params: { outlet_id: outletId, status: "PENDING" },
+          params: { outlet_id: outletId, status: orderStatusFilter },
         }),
         axios.get(`${apiBaseUrl}/outlet-tables`, {
           params: { outlet_id: outletId },
@@ -48,7 +50,7 @@ const QrManagement = ({ userTokenData }) => {
     } finally {
       setLoading(false);
     }
-  }, [apiBaseUrl, outletId]);
+  }, [apiBaseUrl, outletId, orderStatusFilter]);
 
   useEffect(() => {
     fetchQrState();
@@ -132,44 +134,162 @@ const QrManagement = ({ userTokenData }) => {
     }
   };
 
-  const buildPrintItem = (tableNo) => {
+  const buildPrintItem = (table) => {
+    const tableNo = typeof table === "object" ? table.table_number : table;
+    const label = typeof table === "object" ? table.label || "" : "";
     const url = buildTableUrl(tableNo);
     const canvas = document.querySelector(`#qr-card-${tableNo} canvas`);
     const dataUrl = canvas ? canvas.toDataURL("image/png") : "";
-    return { tableNo, url, dataUrl };
+    return { tableNo, label, url, dataUrl };
   };
 
-  const handlePrintTableQr = (tableNo) => {
+  const handlePrintTableQr = (table) => {
     if (!qrSlug) return;
-    setPrintItems([buildPrintItem(tableNo)]);
+    setPrintItems([buildPrintItem(table)]);
     setPrintModalOpen(true);
   };
 
   const handlePrintAllQr = () => {
     if (!qrSlug || tables.length === 0) return;
-    setPrintItems(tables.map((t) => buildPrintItem(t.table_number)));
+    setPrintItems(tables.map((t) => buildPrintItem(t)));
     setPrintModalOpen(true);
+  };
+
+  const tableLabelMap = useMemo(() => {
+    const map = {};
+    tables.forEach((t) => {
+      if (t.label) map[String(t.table_number)] = t.label;
+    });
+    return map;
+  }, [tables]);
+
+  const formatDateTime = (val) => {
+    if (!val) return "-";
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return String(val);
+    return new Intl.DateTimeFormat("id-ID", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(d);
+  };
+
+  const statusColor = (s) => {
+    if (s === "PENDING") return "orange";
+    if (s === "ACCEPTED") return "blue";
+    if (s === "PAID") return "green";
+    if (s === "REJECTED") return "red";
+    return "default";
   };
 
   const orderColumns = useMemo(
     () => [
-      { title: "Kode", dataIndex: "order_code", key: "order_code" },
-      { title: "Meja", dataIndex: "table_number", key: "table_number" },
-      { title: "Pelanggan", dataIndex: "customer_name", key: "customer_name" },
+      {
+        title: "Kode",
+        dataIndex: "order_code",
+        key: "order_code",
+        render: (code) => <Text strong>{code}</Text>,
+      },
+      {
+        title: "Waktu Dibuat",
+        dataIndex: "created_at",
+        key: "created_at",
+        render: (val) => <Text style={{ fontSize: 12 }}>{formatDateTime(val)}</Text>,
+      },
+      {
+        title: "Meja",
+        dataIndex: "table_number",
+        key: "table_number",
+        render: (num) => {
+          const lbl = tableLabelMap[String(num)];
+          return (
+            <Space size={4} wrap>
+              <span>Meja {num}</span>
+              {lbl && <Tag color="cyan">{lbl}</Tag>}
+            </Space>
+          );
+        },
+      },
+      {
+        title: "Pelanggan",
+        dataIndex: "customer_name",
+        key: "customer_name",
+        render: (name, record) => (
+          <div>
+            <div>{name || "-"}</div>
+            {record.customer_phone && (
+              <Text type="secondary" style={{ fontSize: 11 }}>
+                {record.customer_phone}
+              </Text>
+            )}
+          </div>
+        ),
+      },
+      {
+        title: "Pesanan",
+        dataIndex: "items",
+        key: "items",
+        render: (items = []) => {
+          const totalQty = items.reduce((acc, it) => acc + Number(it.qty || 1), 0);
+          const first = items[0]?.name;
+          return (
+            <div>
+              <Text strong>{totalQty} item</Text>
+              {first && (
+                <div>
+                  <Text type="secondary" style={{ fontSize: 11 }}>
+                    {first}
+                    {items.length > 1 ? ` +${items.length - 1} lainnya` : ""}
+                  </Text>
+                </div>
+              )}
+            </div>
+          );
+        },
+      },
       {
         title: "Total",
         dataIndex: "total",
         key: "total",
-        render: (val) => `Rp ${Number(val || 0).toLocaleString("id-ID")}`,
+        render: (val, record) => (
+          <div>
+            <Text strong>Rp {Number(val || 0).toLocaleString("id-ID")}</Text>
+            {record.voucher_code && (
+              <div>
+                <Tag color="purple" style={{ fontSize: 10, marginTop: 2 }}>
+                  {record.voucher_code}
+                </Tag>
+              </div>
+            )}
+          </div>
+        ),
       },
       {
         title: "Status",
         dataIndex: "status",
         key: "status",
-        render: (s) => <Tag color={s === "PENDING" ? "orange" : "blue"}>{s}</Tag>,
+        render: (s) => <Tag color={statusColor(s)}>{s}</Tag>,
+      },
+      {
+        title: "Aksi",
+        key: "action",
+        render: (_, record) => (
+          <Button
+            size="small"
+            type="link"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedOrder(record);
+            }}
+          >
+            Lihat Detail
+          </Button>
+        ),
       },
     ],
-    []
+    [tableLabelMap]
   );
 
   return (
@@ -255,7 +375,12 @@ const QrManagement = ({ userTokenData }) => {
                   key={table.id}
                   id={`qr-card-${tableNo}`}
                   size="small"
-                  title={`Meja ${tableNo}`}
+                  title={
+                    <Space size={6} wrap>
+                      <span>Meja {tableNo}</span>
+                      {table.label ? <Tag color="cyan">{table.label}</Tag> : null}
+                    </Space>
+                  }
                   extra={
                     <Button
                       type="link"
@@ -288,7 +413,7 @@ const QrManagement = ({ userTokenData }) => {
                         size="small"
                         type="primary"
                         disabled={!url}
-                        onClick={() => handlePrintTableQr(tableNo)}
+                        onClick={() => handlePrintTableQr(table)}
                       >
                         Print QR
                       </Button>
@@ -301,15 +426,154 @@ const QrManagement = ({ userTokenData }) => {
         )}
       </Card>
 
-      <Card title={`Order QR Masuk (${orders.length})`}>
+      <Card
+        title={`Order QR Masuk (${orders.length})`}
+        extra={
+          <Space>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              Klik baris untuk lihat item
+            </Text>
+            <Select
+              size="small"
+              value={orderStatusFilter}
+              onChange={setOrderStatusFilter}
+              style={{ width: 130 }}
+              options={[
+                { value: "PENDING", label: "PENDING" },
+                { value: "ACCEPTED", label: "ACCEPTED" },
+                { value: "PAID", label: "PAID" },
+                { value: "REJECTED", label: "REJECTED" },
+                { value: "EXPIRED", label: "EXPIRED" },
+              ]}
+            />
+          </Space>
+        }
+      >
         <Table
           rowKey="id"
           columns={orderColumns}
           dataSource={orders}
           loading={loading}
-          pagination={{ pageSize: 5 }}
+          pagination={{ pageSize: 8 }}
+          onRow={(record) => ({
+            onClick: () => setSelectedOrder(record),
+            style: { cursor: "pointer" },
+          })}
         />
       </Card>
+
+      <Modal
+        open={Boolean(selectedOrder)}
+        onCancel={() => setSelectedOrder(null)}
+        title={selectedOrder ? `Detail Order ${selectedOrder.order_code}` : "Detail Order"}
+        width={620}
+        footer={[
+          <Button key="close" type="primary" onClick={() => setSelectedOrder(null)}>
+            Tutup
+          </Button>,
+        ]}
+      >
+        {selectedOrder && (
+          <div>
+            <Descriptions bordered size="small" column={2}>
+              <Descriptions.Item label="Kode Order">{selectedOrder.order_code}</Descriptions.Item>
+              <Descriptions.Item label="Status">
+                <Tag color={statusColor(selectedOrder.status)}>{selectedOrder.status}</Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label="Meja">
+                Meja {selectedOrder.table_number}
+                {tableLabelMap[String(selectedOrder.table_number)]
+                  ? ` (${tableLabelMap[String(selectedOrder.table_number)]})`
+                  : ""}
+              </Descriptions.Item>
+              <Descriptions.Item label="Waktu Dibuat">
+                {formatDateTime(selectedOrder.created_at)}
+              </Descriptions.Item>
+              <Descriptions.Item label="Pelanggan">{selectedOrder.customer_name || "-"}</Descriptions.Item>
+              <Descriptions.Item label="No. HP / WA">{selectedOrder.customer_phone || "-"}</Descriptions.Item>
+              <Descriptions.Item label="Metode Bayar">{selectedOrder.payment_method || "-"}</Descriptions.Item>
+              <Descriptions.Item label="Voucher">
+                {selectedOrder.voucher_code ? (
+                  <Tag color="purple">{selectedOrder.voucher_code}</Tag>
+                ) : (
+                  "-"
+                )}
+              </Descriptions.Item>
+            </Descriptions>
+
+            <Divider style={{ margin: "14px 0 10px" }}>Daftar Item Pesanan</Divider>
+            <Table
+              size="small"
+              rowKey={(_, idx) => idx}
+              pagination={false}
+              dataSource={selectedOrder.items || []}
+              columns={[
+                {
+                  title: "Menu",
+                  dataIndex: "name",
+                  key: "name",
+                  render: (name, item) => (
+                    <div>
+                      <Text strong>{name}</Text>
+                      {item.variant_name && (
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 11 }}>
+                            Varian: {item.variant_name}
+                          </Text>
+                        </div>
+                      )}
+                      {item.note && (
+                        <div>
+                          <Text type="warning" style={{ fontSize: 11 }}>
+                            Catatan: {item.note}
+                          </Text>
+                        </div>
+                      )}
+                    </div>
+                  ),
+                },
+                { title: "Qty", dataIndex: "qty", key: "qty", width: 60, align: "center" },
+                {
+                  title: "Harga",
+                  dataIndex: "unit_price",
+                  key: "unit_price",
+                  align: "right",
+                  render: (v) => `Rp ${Number(v || 0).toLocaleString("id-ID")}`,
+                },
+                {
+                  title: "Subtotal",
+                  dataIndex: "line_total",
+                  key: "line_total",
+                  align: "right",
+                  render: (v) => `Rp ${Number(v || 0).toLocaleString("id-ID")}`,
+                },
+              ]}
+            />
+
+            <div style={{ marginTop: 12, textAlign: "right" }}>
+              <div>
+                <Text type="secondary">Subtotal: </Text>
+                <Text>Rp {Number(selectedOrder.subtotal || 0).toLocaleString("id-ID")}</Text>
+              </div>
+              {Number(selectedOrder.discount_amount || 0) > 0 && (
+                <div>
+                  <Text type="success">
+                    Diskon{selectedOrder.voucher_code ? ` (${selectedOrder.voucher_code})` : ""}:{" "}
+                  </Text>
+                  <Text type="success">
+                    -Rp {Number(selectedOrder.discount_amount || 0).toLocaleString("id-ID")}
+                  </Text>
+                </div>
+              )}
+              <div style={{ marginTop: 4 }}>
+                <Text strong style={{ fontSize: 15 }}>
+                  Total: Rp {Number(selectedOrder.total || 0).toLocaleString("id-ID")}
+                </Text>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={addModalOpen}
